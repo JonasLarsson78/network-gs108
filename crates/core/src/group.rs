@@ -82,9 +82,11 @@ impl Group {
 /// ARP-cachen fortfarande har kvar den. En som aldrig svarar bedöms på ARP,
 /// för annars syns den aldrig alls.
 pub fn resolve_state(answered: bool, on_segment: bool, replies_normally: bool) -> MemberState {
-    if answered {
-        MemberState::Online
-    } else if on_segment && !replies_normally {
+    // Svar räcker alltid. ARP-närvaro räcker bara för en enhet som aldrig
+    // svarar — annars håller en kvarliggande cache-post den vid liv.
+    let reachable = answered || (on_segment && !replies_normally);
+
+    if reachable {
         MemberState::Online
     } else {
         MemberState::Offline
