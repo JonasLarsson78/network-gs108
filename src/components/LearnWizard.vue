@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { api } from "../api";
+import { switchLeg, controlLeg } from "../legs";
 import type { Interface, PartitionReport } from "../types";
 import { selfCheckFailure } from "../types";
 
@@ -10,8 +11,8 @@ const emit = defineEmits<{ done: []; close: [] }>();
 type Step = "intro" | "baseline" | "unplug" | "isolating" | "replug" | "review" | "failed";
 
 const step = ref<Step>("intro");
-const switchIface = ref(props.legs.find((l) => l.name === "en8")?.name ?? "");
-const controlIface = ref(props.legs.find((l) => l.name === "en0")?.name ?? "");
+const switchIface = ref(switchLeg(props.legs));
+const controlIface = ref(controlLeg(props.legs));
 const discovered = ref(0);
 const report = ref<PartitionReport | null>(null);
 const failure = ref<string | null>(null);

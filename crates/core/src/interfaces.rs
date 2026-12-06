@@ -47,13 +47,31 @@ impl Interface {
             .collect()
     }
 
-    /// Kan användas som skanningsben: har IPv4, är uppe, och är inte loopback.
+    /// Ligger adressen i det här gränssnittets nät?
+    pub fn contains(&self, addr: Ipv4Addr) -> bool {
+        let (Some(ip), Some(mask)) = (self.ipv4, self.netmask) else {
+            return false;
+        };
+        (u32::from(ip) & u32::from(mask)) == (u32::from(addr) & u32::from(mask))
+    }
+
+    /// Virtuella gränssnitt som aldrig leder till riktiga enheter.
+    ///
+    /// Dockerbryggor har IPv4 och är uppe, så de ser ut som dugliga ben och
+    /// hamnade i urvalslistan. Ett svep av 172.18.0.0/16 hittar ingenting
+    /// och ser ut som ett tomt nätverk.
+    pub fn is_virtual(&self) -> bool {
+        const PREFIXES: &[&str] = &[
+            "lo", "docker", "br-", "veth", "virbr", "vmnet", "tun", "tap", "wg", "zt",
+            // macOS: brygga, VPN-tunnlar, AirDrop, trådlös direktlänk
+            "bridge", "utun", "awdl", "llw", "anpi", "ap", "nan", "gif", "stf",
+        ];
+        PREFIXES.iter().any(|p| self.name.starts_with(p))
+    }
+
+    /// Kan användas som skanningsben: riktigt gränssnitt, uppe, med IPv4.
     pub fn is_scannable(&self) -> bool {
-        self.running
-            && self.ipv4.is_some()
-            && self.netmask.is_some()
-            && self.name != "lo0"
-            && self.name != "lo"
+        self.running && self.ipv4.is_some() && self.netmask.is_some() && !self.is_virtual()
     }
 }
 
@@ -104,6 +122,23 @@ pub fn macs_are_redacted(ifaces: &[Interface]) -> bool {
     ifaces.iter().any(|i| i.mac_redacted)
 }
 
+/// Skanningsben, bäst först.
+///
+/// Det ben vars nät innehåller default-gatewayen är det som leder till
+/// riktiga enheter. Att gissa på namn fungerar inte: gränssnitt heter `en8`
+/// på macOS och `enx803f5dd09645` på Linux, och en dockerbrygga ser lika
+/// giltig ut som ett nätverkskort.
+pub fn scanning_legs() -> Result<Vec<Interface>> {
+    let gateway = default_gateway().ok();
+    let mut legs: Vec<Interface> = list()?.into_iter().filter(|i| i.is_scannable()).collect();
+
+    legs.sort_by_key(|i| {
+        let reaches_gateway = gateway.map(|gw| i.contains(gw)).unwrap_or(false);
+        (!reaches_gateway, i.index)
+    });
+    Ok(legs)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,6 +182,33 @@ mod tests {
         // macOS kallar den lo0, Linux lo
         assert!(!iface("lo0", Some("127.0.0.1"), Some("255.0.0.0"), true).is_scannable());
         assert!(!iface("lo", Some("127.0.0.1"), Some("255.0.0.0"), true).is_scannable());
+    }
+
+    #[test]
+    fn virtual_interfaces_are_never_scanning_legs() {
+        // Dockerbryggor har IPv4 och är uppe, men leder ingenstans
+        for name in ["docker0", "br-206e0f20b705", "veth1a2b", "virbr0", "utun4", "bridge0"] {
+            let i = iface(name, Some("172.18.0.1"), Some("255.255.0.0"), true);
+            assert!(!i.is_scannable(), "{name} ska inte duga som ben");
+        }
+    }
+
+    #[test]
+    fn a_real_nic_is_a_scanning_leg() {
+        // USB-nätverkskort på Linux heter efter sin MAC
+        let i = iface("enx803f5dd09645", Some("192.168.1.215"), Some("255.255.255.0"), true);
+        assert!(i.is_scannable());
+        assert!(!i.is_virtual());
+    }
+
+    #[test]
+    fn network_membership_decides_which_leg_reaches_the_gateway() {
+        let real = iface("enx803f5dd09645", Some("192.168.1.215"), Some("255.255.255.0"), true);
+        let docker = iface("br-206e0f20b705", Some("172.18.0.1"), Some("255.255.0.0"), true);
+        let gw: Ipv4Addr = "192.168.1.1".parse().unwrap();
+
+        assert!(real.contains(gw));
+        assert!(!docker.contains(gw));
     }
 
     #[test]

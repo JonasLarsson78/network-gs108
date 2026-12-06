@@ -12,6 +12,9 @@ import type {
 export const api = {
   diagnose: () => invoke<Diagnosis>("diagnose"),
   listInterfaces: () => invoke<Interface[]>("list_interfaces"),
+  /** Bara gränssnitt som duger som skanningsben. Urvalet görs i kärnan. */
+  legs: () => invoke<Interface[]>("legs"),
+  permissionHint: () => invoke<string>("permission_hint"),
 
   groupLoad: () => invoke<Group | null>("group_load"),
   groupStatus: () => invoke<MemberStatus[]>("group_status"),

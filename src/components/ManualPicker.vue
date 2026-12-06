@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { api } from "../api";
+import { switchLeg, controlLeg } from "../legs";
 import type { Group, Interface, Observation } from "../types";
 
 const props = defineProps<{ legs: Interface[]; group: Group | null }>();
@@ -8,16 +9,13 @@ const emit = defineEmits<{ saved: [Group]; close: [] }>();
 
 const PORTS = 8;
 
-const iface = ref(
-  props.group?.switch_iface ?? props.legs.find((l) => l.name === "en8")?.name ?? "",
-);
-const controlIface = ref(
-  props.group?.control_iface ?? props.legs.find((l) => l.name === "en0")?.name ?? "",
-);
+const iface = ref(switchLeg(props.legs, props.group));
+const controlIface = ref(controlLeg(props.legs, props.group));
 const rows = ref<Observation[]>([]);
 const loading = ref(true);
 const error = ref<string | null>(null);
 const group = ref<Group | null>(props.group);
+const hint = ref("");
 
 /** Port per IP, så listan speglar vad som redan är valt. */
 const assigned = computed(() => {
@@ -46,7 +44,10 @@ function short(name: string | null): string {
   return name.split(".")[0] ?? name;
 }
 
-onMounted(load);
+onMounted(async () => {
+  hint.value = await api.permissionHint().catch(() => "");
+  await load();
+});
 
 async function load() {
   loading.value = true;
@@ -100,8 +101,7 @@ async function setPort(row: Observation, value: string) {
       <p v-if="error" class="note bad">{{ error }}</p>
       <p v-if="looksBlocked" class="note">
         Bara {{ rows.length }} enheter svarade. Det brukar betyda att appen
-        saknar lokalnätsåtkomst — öppna Systeminställningar → Integritet och
-        säkerhet → Lokalt nätverk, slå på GS108 Logger och starta om appen.
+        saknar åtkomst till det lokala nätverket. {{ hint }}
       </p>
       <div v-if="loading" class="empty">Söker enheter i nätet…</div>
 

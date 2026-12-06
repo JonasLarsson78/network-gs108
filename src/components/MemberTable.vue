@@ -51,6 +51,9 @@ const unplaced = computed(() => props.rows.filter((r) => r.port === null));
 /** Sant så snart någon enhet har en läsbar MAC-adress. På macOS utan
  *  Developer ID-signering lämnar systemet inte ut någon alls. */
 const anyMac = computed(() => props.rows.some((r) => r.mac !== null));
+// Behörighetsväggen finns bara på macOS. På Linux är granntabellen läsbar,
+// så saknade adresser betyder något annat och texten vore vilseledande.
+const onMac = navigator.userAgent.includes("Mac OS X");
 
 function pill(state: MemberStatus["state"] | "Empty"): string {
   return state === "Online" ? "good" : "neutral";
@@ -150,7 +153,7 @@ function rtt(row: MemberStatus | undefined): string {
 
   <!-- Åtta tankstreck i rad ser ut som ett fel. Det är det inte — det är
        en behörighet som saknas, och den förklaras en gång. -->
-  <p v-if="!anyMac && props.rows.length" class="foot mac-note">
+  <p v-if="!anyMac && props.rows.length && onMac" class="foot mac-note">
     macOS lämnar inte ut granntabellen till appen. Din terminal når den — kör
     <code>arp -an &gt; "$HOME/Library/Application Support/GS108Logger/arp-import.txt"</code>
     så läser appen MAC-adresserna därifrån. På Linux fungerar de direkt.

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { api } from "./api";
+import { switchLeg } from "./legs";
 import type { Group, Interface, MemberStatus } from "./types";
 import StatTiles from "./components/StatTiles.vue";
 import MemberTable from "./components/MemberTable.vue";
@@ -25,6 +26,8 @@ const hoveredPort = ref<number | null>(null);
 // Antal enheter i nätet, mätt vid start när ingen kartläggning finns. Utan
 // det säger tomma vyn ingenting om huruvida appen ens når nätverket.
 const seen = ref<number | null>(null);
+// Åtgärdstexten skiljer sig mellan macOS och Linux och kommer från kärnan.
+const hint = ref("");
 
 let timer: number | undefined;
 
@@ -43,7 +46,8 @@ const learnedAt = computed(() =>
 
 onMounted(async () => {
   try {
-    legs.value = (await api.listInterfaces()).filter((i) => i.running && i.ipv4 !== null);
+    legs.value = await api.legs();
+    hint.value = await api.permissionHint();
     await reload();
     if (!group.value && selectedLeg()) {
       seen.value = (await api.candidates(selectedLeg()!)).length;
@@ -59,7 +63,8 @@ onMounted(async () => {
 onUnmounted(() => window.clearInterval(timer));
 
 function selectedLeg(): string | null {
-  return legs.value.find((i) => i.name === "en8")?.name ?? legs.value[0]?.name ?? null;
+  // Kärnan levererar benen bäst först, så det räcker att ta det första.
+  return switchLeg(legs.value, group.value) || null;
 }
 
 async function reload() {
@@ -154,8 +159,7 @@ async function forget() {
         <p class="body">Inga enheter kartlagda än.</p>
         <p v-if="seen !== null && seen <= 2" class="note">
           Bara {{ seen }} enheter svarade i nätet. Det brukar betyda att appen
-          saknar lokalnätsåtkomst — Systeminställningar → Integritet och
-          säkerhet → Lokalt nätverk, slå på GS108 Logger och starta om.
+          saknar åtkomst till det lokala nätverket. {{ hint }}
         </p>
         <p v-else-if="seen !== null" class="body muted">
           {{ seen }} enheter svarade i nätet.

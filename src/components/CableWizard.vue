@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { api } from "../api";
+import { switchLeg, controlLeg } from "../legs";
 import type { Candidate, Group, Interface } from "../types";
 
 const props = defineProps<{ legs: Interface[]; group: Group | null }>();
@@ -12,10 +13,8 @@ type Step = "pick" | "baseline" | "unplug" | "detecting" | "replug" | "saved" | 
 
 const step = ref<Step>("pick");
 const port = ref<number | null>(null);
-const iface = ref(props.group?.switch_iface ?? props.legs.find((l) => l.name === "en8")?.name ?? "");
-const controlIface = ref(
-  props.group?.control_iface ?? props.legs.find((l) => l.name === "en0")?.name ?? "",
-);
+const iface = ref(switchLeg(props.legs, props.group));
+const controlIface = ref(controlLeg(props.legs, props.group));
 const alive = ref(0);
 const found = ref<Candidate | null>(null);
 const problem = ref<string | null>(null);

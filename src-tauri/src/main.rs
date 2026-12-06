@@ -63,6 +63,24 @@ async fn list_interfaces() -> Result<Vec<Interface>, String> {
     blocking(interfaces::list).await
 }
 
+/// Bara gränssnitt som duger som skanningsben.
+///
+/// Urvalet hör hemma i kärnan, inte i frontend. Ett tidigare filter i
+/// TypeScript släppte igenom loopback, som på Linux sorteras först och
+/// därmed valdes — ett svep av 127.0.0.0/8 ger noll adresser och ser ut
+/// som ett tomt nätverk.
+#[tauri::command]
+async fn legs() -> Result<Vec<Interface>, String> {
+    blocking(interfaces::scanning_legs).await
+}
+
+/// Vad som behöver åtgärdas när nätverksinsynen är begränsad. Texten skiljer
+/// sig mellan systemen, så den får inte skrivas in i gränssnittet.
+#[tauri::command]
+fn permission_hint() -> String {
+    gs108_core::platform::permission_hint().to_string()
+}
+
 // ---------- Gruppen: enheterna på GS108 ----------
 
 #[tauri::command]
@@ -468,6 +486,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             diagnose,
             list_interfaces,
+            legs,
+            permission_hint,
             group_load,
             group_status,
             group_forget,
