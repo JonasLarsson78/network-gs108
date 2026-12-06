@@ -1208,7 +1208,7 @@ dependencies = [
 
 [[package]]
 name = "gs108-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -1218,7 +1218,7 @@ dependencies = [
 
 [[package]]
 name = "gs108-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "libc",
@@ -1229,7 +1229,7 @@ dependencies = [
 
 [[package]]
 name = "gs108-logger"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "gs108-core",
