@@ -107,34 +107,13 @@ async fn group_status() -> Result<Vec<MemberStatus>, String> {
 
         let gateway = interfaces::default_gateway().ok();
         let rows = gs108_core::group::check(&leg, &group, gateway, &SweepOptions::default())?;
-        persist_new_macs(&mut group, &rows);
+        if gs108_core::group::learn_from(&mut group, &rows) {
+            let _ = gs108_core::group::save(&gs108_core::group::default_path(), &group);
+        }
         write_group_status(&leg.name, &rows);
         Ok(rows)
     })
     .await
-}
-
-/// Skriver tillbaka MAC-adresser som blivit kända sedan gruppen skapades.
-///
-/// Enheter som tilldelats för hand sparades utan adress, och på macOS blev
-/// den läsbar först efteråt. Utan det här steget skulle den hämtas om vid
-/// varje start och försvinna så snart importen åldras.
-fn persist_new_macs(group: &mut Group, rows: &[MemberStatus]) {
-    let mut changed = false;
-
-    for row in rows {
-        let Some(mac) = &row.mac else { continue };
-        if let Some(member) = group.members.iter_mut().find(|m| m.key == row.key) {
-            if member.mac.as_deref() != Some(mac.as_str()) {
-                member.mac = Some(mac.clone());
-                changed = true;
-            }
-        }
-    }
-
-    if changed {
-        let _ = gs108_core::group::save(&gs108_core::group::default_path(), group);
-    }
 }
 
 /// Samma syfte som `write_scan_status`: göra appens tillstånd läsbart

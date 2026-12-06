@@ -557,7 +557,11 @@ fn cmd_status(json: bool) -> Result<()> {
         .ok_or_else(|| anyhow!("inget användbart gränssnitt"))?;
 
     let gateway = interfaces::default_gateway().ok();
+    let mut group = group;
     let rows = gs108_core::group::check(leg, &group, gateway, &SweepOptions::default())?;
+    if gs108_core::group::learn_from(&mut group, &rows) {
+        gs108_core::group::save(&path, &group)?;
+    }
 
     if json {
         println!("{}", serde_json::to_string_pretty(&rows)?);

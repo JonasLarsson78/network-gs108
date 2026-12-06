@@ -30,6 +30,15 @@ pub struct Member {
     pub name: Option<String>,
     /// Egen etikett, när DNS-namnet inte duger
     pub label: Option<String>,
+    /// Enheten har någon gång svarat på ICMP eller TCP.
+    ///
+    /// Avgörande för att en urdragen kabel ska synas: ARP-posten ligger kvar
+    /// i kärnans cache i upp till tjugo minuter efteråt, så ARP-närvaro ensam
+    /// håller en död enhet vid liv. För en enhet som brukar svara är tystnad
+    /// därför besked nog. För en som aldrig svarar — en accesspunkt bakom
+    /// brandvägg — är ARP det enda vi har.
+    #[serde(default)]
+    pub replies: bool,
     /// Port 1–8, när den kartlagts kabel för kabel
     pub port: Option<u8>,
 }
@@ -64,6 +73,21 @@ impl Group {
             .unwrap_or_default()
             .as_secs();
         Duration::from_secs(now.saturating_sub(self.learned_unix))
+    }
+}
+
+/// Avgör tillståndet av vad vi såg och vad enheten brukar göra.
+///
+/// En enhet som normalt svarar och plötsligt tiger är borta, även om
+/// ARP-cachen fortfarande har kvar den. En som aldrig svarar bedöms på ARP,
+/// för annars syns den aldrig alls.
+pub fn resolve_state(answered: bool, on_segment: bool, replies_normally: bool) -> MemberState {
+    if answered {
+        MemberState::Online
+    } else if on_segment && !replies_normally {
+        MemberState::Online
+    } else {
+        MemberState::Offline
     }
 }
 
@@ -155,18 +179,15 @@ pub fn check(
                 .iter()
                 .find_map(|ip| result.observations.iter().find(|o| o.ip == *ip));
 
-            let (state, rtt_ms, arp_only, ip) = match seen {
-                Some(o) => (
-                    match o.state {
-                        sweep::DeviceState::Online => MemberState::Online,
-                        sweep::DeviceState::Offline => MemberState::Offline,
-                    },
-                    o.icmp_rtt_ms,
-                    o.arp_only,
-                    Some(o.ip),
-                ),
-                None => (MemberState::Offline, None, false, m.ips.first().copied()),
-            };
+            // Svepet har redan vägt in ARP. Plocka isär det igen: vad som
+            // faktiskt svarade, och vad som bara syns på segmentet.
+            let answered = seen.map(|o| o.alive() && !o.arp_only).unwrap_or(false);
+            let on_segment = seen.map(|o| o.alive() && o.arp_only).unwrap_or(false);
+
+            let state = resolve_state(answered, on_segment, m.replies);
+            let rtt_ms = seen.and_then(|o| o.icmp_rtt_ms);
+            let arp_only = state == MemberState::Online && !answered;
+            let ip = seen.map(|o| o.ip).or_else(|| m.ips.first().copied());
 
             // Den färska observationen går före det sparade fältet. En enhet
             // som tilldelats för hand har ingen MAC lagrad, och systemet kan
@@ -230,6 +251,7 @@ pub fn upsert(
         ips: vec![ip],
         name,
         label: None,
+        replies: false,
         port,
     });
     group.members.sort_by_key(|m| (m.port.unwrap_or(u8::MAX), m.ips.first().copied()));
@@ -247,6 +269,39 @@ pub fn set_label(group: &mut Group, key: &str, label: Option<String>) -> bool {
         .map(|l| l.trim().to_string())
         .filter(|l| !l.is_empty());
     true
+}
+
+/// Skriver tillbaka det en mätning lärde oss: MAC-adresser som blivit
+/// läsbara, och vilka enheter som faktiskt svarar.
+///
+/// `replies` sätts bara till sant, aldrig tillbaka till falskt. En enhet som
+/// svarat en gång kan svara igen; att den tiger just nu är besked om att den
+/// är borta, inte om att den bytt natur.
+///
+/// Returnerar sant när något ändrades och gruppen behöver sparas.
+pub fn learn_from(group: &mut Group, rows: &[MemberStatus]) -> bool {
+    let mut changed = false;
+
+    for row in rows {
+        let Some(member) = group.members.iter_mut().find(|m| m.key == row.key) else {
+            continue;
+        };
+
+        if let Some(mac) = &row.mac {
+            if member.mac.as_deref() != Some(mac.as_str()) {
+                member.mac = Some(mac.clone());
+                changed = true;
+            }
+        }
+
+        // Svarstid finns bara när enheten verkligen svarade
+        if row.rtt_ms.is_some() && !member.replies {
+            member.replies = true;
+            changed = true;
+        }
+    }
+
+    changed
 }
 
 /// Tar bort en enhet ur gruppen. Används när man kryssat i fel, eller när
@@ -282,6 +337,7 @@ pub fn from_report(
             ips: v.ips.clone(),
             name: v.ips.iter().find_map(|ip| names.get(ip).cloned()),
             label: None,
+            replies: false,
             port: None,
         })
         .collect();
@@ -308,6 +364,7 @@ mod tests {
             ips: vec![ip.parse().unwrap()],
             name: name.map(String::from),
             label: None,
+            replies: false,
             port: None,
         }
     }
@@ -347,6 +404,74 @@ mod tests {
         upsert(&mut g, "192.168.1.98".parse().unwrap(), None, Some(1), None);
         assert_eq!(g.members[0].port, Some(1));
         assert_eq!(g.members[1].port, Some(5));
+    }
+
+    fn status(key: &str, rtt: Option<f64>, mac: Option<&str>) -> MemberStatus {
+        MemberStatus {
+            key: key.to_string(),
+            name: key.to_string(),
+            ip: None,
+            mac: mac.map(String::from),
+            port: None,
+            state: MemberState::Online,
+            rtt_ms: rtt,
+            arp_only: rtt.is_none(),
+            uplink: false,
+        }
+    }
+
+    #[test]
+    fn learning_records_who_answers_and_never_unlearns_it() {
+        let mut g = empty("en8", "en0");
+        let ip: Ipv4Addr = "192.168.1.82".parse().unwrap();
+        upsert(&mut g, ip, Some("nas".into()), Some(4), None);
+        let key = g.members[0].key.clone();
+
+        assert!(!g.members[0].replies);
+        assert!(learn_from(&mut g, &[status(&key, Some(1.2), None)]));
+        assert!(g.members[0].replies, "svarstid betyder att den svarar");
+
+        // Nästa mätning är tyst — kunskapen ska inte raderas, annars
+        // skulle enheten se levande ut igen via ARP
+        assert!(!learn_from(&mut g, &[status(&key, None, None)]));
+        assert!(g.members[0].replies);
+    }
+
+    #[test]
+    fn learning_picks_up_a_mac_that_became_readable() {
+        let mut g = empty("en8", "en0");
+        let ip: Ipv4Addr = "192.168.1.82".parse().unwrap();
+        upsert(&mut g, ip, None, Some(4), None);
+        let key = g.members[0].key.clone();
+
+        assert!(learn_from(&mut g, &[status(&key, None, Some("a8:80:55:00:00:05"))]));
+        assert_eq!(g.members[0].mac.as_deref(), Some("a8:80:55:00:00:05"));
+    }
+
+    #[test]
+    fn a_device_that_normally_answers_goes_offline_when_it_stops() {
+        // Precis det som händer när kabeln dras ur: ARP-posten ligger kvar
+        // i cachen i tjugo minuter, men enheten är borta.
+        assert_eq!(
+            resolve_state(false, true, true),
+            MemberState::Offline,
+            "kvarliggande ARP-post får inte hålla en urdragen NAS vid liv"
+        );
+    }
+
+    #[test]
+    fn a_device_that_never_answers_is_judged_by_arp() {
+        // Accesspunkt bakom brandvägg: ARP är enda livstecknet den ger
+        assert_eq!(resolve_state(false, true, false), MemberState::Online);
+        assert_eq!(resolve_state(false, false, false), MemberState::Offline);
+    }
+
+    #[test]
+    fn an_answer_always_wins() {
+        for normally in [true, false] {
+            assert_eq!(resolve_state(true, false, normally), MemberState::Online);
+            assert_eq!(resolve_state(true, true, normally), MemberState::Online);
+        }
     }
 
     #[test]
