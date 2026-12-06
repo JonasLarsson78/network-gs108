@@ -1,5 +1,9 @@
-# Snabb kontroll på varje push: testerna, och att Linux-koden kompilerar
-# även när den byggs från en Mac.
+# Snabb kontroll på varje push.
+#
+# Körs på BÅDA systemen med avsikt: platform/macos.rs och platform/linux.rs
+# kompileras bara var för sig, så en körning på ett system lämnar den andras
+# kod helt okontrollerad. Det är precis så ett clippy-fel i linux.rs kunde
+# överleva sju commits — det syntes aldrig på utvecklingsmaskinen.
 name: CI
 
 on:
@@ -9,13 +13,24 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu-22.04, macos-latest]
+    runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - uses: swatinem/rust-cache@v2
       - run: cargo test --workspace --exclude gs108-logger
-      - run: cargo clippy --workspace --exclude gs108-logger -- -D warnings
+      - run: cargo clippy --workspace --exclude gs108-logger --all-targets -- -D warnings
+
+  frontend:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22

@@ -60,7 +60,7 @@ pub fn list_interfaces() -> Result<Vec<Interface>> {
         });
     }
 
-    out.sort_by(|a, b| a.index.cmp(&b.index));
+    out.sort_by_key(|i| i.index);
     Ok(out)
 }
 
