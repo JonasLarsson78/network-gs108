@@ -206,6 +206,7 @@ async fn group_assign(
     port: Option<u8>,
     name: Option<String>,
     mac: Option<String>,
+    answered: bool,
     iface: String,
     control_iface: String,
 ) -> Result<Group, String> {
@@ -215,6 +216,11 @@ async fn group_assign(
         let mut group = gs108_core::group::load(&path)?
             .unwrap_or_else(|| gs108_core::group::empty(&iface, &control_iface));
         gs108_core::group::upsert(&mut group, target, name, port, mac);
+        // Svarade enheten redan i kandidatlistan vet vi att den brukar svara,
+        // och behöver inte gå omvägen via ARP nästa gång den försvinner.
+        if answered {
+            gs108_core::group::mark_replies(&mut group, target);
+        }
         gs108_core::group::save(&path, &group)?;
         Ok(group)
     })

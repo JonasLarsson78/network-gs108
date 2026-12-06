@@ -40,9 +40,19 @@ export const api = {
     port: number | null,
     name: string | null,
     mac: string | null,
+    answered: boolean,
     iface: string,
     controlIface: string,
-  ) => invoke<Group>("group_assign", { ip, port, name, mac, iface, controlIface }),
+  ) =>
+    invoke<Group>("group_assign", {
+      ip,
+      port,
+      name,
+      mac,
+      answered,
+      iface,
+      controlIface,
+    }),
   groupLabel: (key: string, label: string | null) =>
     invoke<Group>("group_label", { key, label }),
   groupRemove: (key: string) => invoke<Group>("group_remove", { key }),

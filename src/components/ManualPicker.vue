@@ -73,6 +73,8 @@ async function setPort(row: Observation, value: string) {
         value === "?" ? null : Number(value),
         row.name,
         row.mac,
+        // Svarade den här och nu? Då slipper den ARP-behandlingen senare.
+        row.state === "Online" && !row.arp_only,
         iface.value,
         controlIface.value,
       );

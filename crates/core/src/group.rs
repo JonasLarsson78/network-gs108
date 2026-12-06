@@ -104,6 +104,14 @@ pub enum MemberState {
     Offline,
 }
 
+impl MemberStatus {
+    /// Enheten svarade på tilltal — ICMP eller TCP — till skillnad från att
+    /// bara synas på segmentet.
+    pub fn answered(&self) -> bool {
+        self.state == MemberState::Online && !self.arp_only
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct MemberStatus {
     pub key: String,
@@ -296,14 +304,32 @@ pub fn learn_from(group: &mut Group, rows: &[MemberStatus]) -> bool {
             }
         }
 
-        // Svarstid finns bara när enheten verkligen svarade
-        if row.rtt_ms.is_some() && !member.replies {
+        // Varje form av svar räknas, inte bara en ICMP-svarstid. En enhet
+        // som bara öppnar en TCP-port skulle annars aldrig lära sig flaggan
+        // och fick då ARP-behandlingen, som inte märker en urdragen kabel.
+        if row.answered() && !member.replies {
             member.replies = true;
             changed = true;
         }
     }
 
     changed
+}
+
+/// Noterar att en enhet svarar, utan att vänta på nästa mätning.
+///
+/// Används när en enhet läggs till ur kandidatlistan: svarade den där, vet vi
+/// redan att den brukar svara, och behöver inte gå omvägen via ARP nästa gång
+/// den försvinner.
+pub fn mark_replies(group: &mut Group, ip: Ipv4Addr) -> bool {
+    let Some(member) = group.members.iter_mut().find(|m| m.ips.contains(&ip)) else {
+        return false;
+    };
+    if member.replies {
+        return false;
+    }
+    member.replies = true;
+    true
 }
 
 /// Tar bort en enhet ur gruppen. Används när man kryssat i fel, eller när
@@ -420,6 +446,35 @@ mod tests {
             arp_only: rtt.is_none(),
             uplink: false,
         }
+    }
+
+    #[test]
+    fn a_tcp_only_device_also_learns_that_it_answers() {
+        // Regression: flaggan sattes bara av en ICMP-svarstid, så en enhet
+        // som bara öppnar en port fick ARP-behandling och syntes aldrig
+        // försvinna när kabeln drogs ur.
+        let mut g = empty("en8", "en0");
+        let ip: Ipv4Addr = "192.168.1.82".parse().unwrap();
+        upsert(&mut g, ip, None, Some(4), None);
+        let key = g.members[0].key.clone();
+
+        let mut row = status(&key, None, None);
+        row.arp_only = false; // svarade på TCP, ingen svarstid uppmätt
+        assert!(row.answered());
+        assert!(learn_from(&mut g, &[row]));
+        assert!(g.members[0].replies);
+    }
+
+    #[test]
+    fn marking_replies_works_before_the_first_measurement() {
+        let mut g = empty("en8", "en0");
+        let ip: Ipv4Addr = "192.168.1.82".parse().unwrap();
+        upsert(&mut g, ip, None, Some(4), None);
+
+        assert!(mark_replies(&mut g, ip));
+        assert!(g.members[0].replies);
+        assert!(!mark_replies(&mut g, ip), "andra gången ändrar ingenting");
+        assert!(!mark_replies(&mut g, "10.0.0.1".parse().unwrap()));
     }
 
     #[test]

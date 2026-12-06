@@ -94,6 +94,7 @@ export interface Observation {
   mac: string | null;
   name: string | null;
   state: "Online" | "Offline";
+  arp_only: boolean;
   icmp_rtt_ms: number | null;
   arp_present: boolean;
 }
