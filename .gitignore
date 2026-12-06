@@ -1,0 +1,9 @@
+target/
+node_modules/
+dist/
+.DS_Store
+*.local
+
+# Mobilikoner som tauri icon genererar men projektet inte använder
+src-tauri/icons/android/
+src-tauri/icons/ios/

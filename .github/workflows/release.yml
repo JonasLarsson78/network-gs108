@@ -1,0 +1,84 @@
+# Bygger och publicerar installerbara filer för macOS och Linux.
+#
+# Linux-bygget hör hemma här och ingen annanstans: Tauri länkar mot systemets
+# WebKitGTK, så ett .deb går inte att korskompilera från en Mac. GitHubs
+# Ubuntu-maskin löser det utan att någon behöver en Linux-dator.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Universell binär: fungerar på både Apple Silicon och Intel
+          - platform: macos-latest
+            args: "--target universal-apple-darwin"
+            rust-targets: "aarch64-apple-darwin,x86_64-apple-darwin"
+          # 22.04 ger äldre glibc, så paketet fungerar på fler distributioner
+          - platform: ubuntu-22.04
+            args: ""
+            rust-targets: ""
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Systempaket för WebKitGTK
+        if: startsWith(matrix.platform, 'ubuntu')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev \
+            patchelf build-essential curl wget file libssl-dev libgtk-3-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Enhetstester
+        run: cargo test --workspace --exclude gs108-logger
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: "GS108 Logger ${{ github.ref_name }}"
+          releaseBody: |
+            Hämta filen för ditt system nedan.
+
+            **macOS** — `.dmg`. Appen är inte signerad med en Developer ID, så
+            macOS sätter den i karantän vid nedladdning. Öppna den en gång med:
+
+            ```sh
+            xattr -dr com.apple.quarantine "/Applications/GS108 Logger.app"
+            ```
+
+            Appen behöver också godkännas under Systeminställningar →
+            Integritet och säkerhet → Lokalt nätverk.
+
+            **Linux** — `.deb` eller `.AppImage`. Partitionstestet kräver
+            `sudo setcap cap_net_raw+ep` på binären; övriga funktioner inte.
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}

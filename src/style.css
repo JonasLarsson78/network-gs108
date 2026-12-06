@@ -1,0 +1,314 @@
+/* Paletten följer dataviz-referensen: reserverade statusfärger som aldrig
+   används för något annat, och mörk yta som stegen är valda mot. */
+:root {
+  color-scheme: dark;
+
+  --page: #0f0f0e;
+  --surface-1: #1a1a19;
+  --surface-2: #232321;
+  --line: #2e2e2b;
+
+  --text-primary: #ffffff;
+  --text-secondary: #c3c2b7;
+  --text-muted: #8a8980;
+
+  /* Statuspalett — fast, aldrig omtemad */
+  --good: #0ca30c;
+  --warning: #fab219;
+  --critical: #d03b3b;
+
+  --accent: #3987e5;
+
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  font-size: 14px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 28px 20px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.card {
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 22px;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.card-head h1 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: 0.1px; }
+.card-head h2 { font-size: 13px; font-weight: 600; margin: 0; color: var(--text-secondary); }
+.card-head .spacer { flex: 1; }
+
+/* KPI-rad: två jämbördiga tiles, ingen av dem en hero-siffra */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.tile {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px 18px;
+}
+.tile .value {
+  /* Proportionella siffror: tabular-nums gör stora tal luftiga och sneda */
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.5px;
+}
+.tile .value.state-good { color: var(--good); }
+.tile .label { margin-top: 10px; font-size: 12px; color: var(--text-muted); }
+
+table { width: 100%; border-collapse: collapse; }
+th {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 0 12px 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+td {
+  padding: 11px 12px 11px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+td.name { color: var(--text-primary); }
+tbody tr:last-child td { border-bottom: none; }
+/* Tabulära siffror bara i kolumner som ska linjera vertikalt */
+.num { font-variant-numeric: tabular-nums; }
+
+.pill {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+.pill.good { background: rgba(12, 163, 12, 0.16); color: var(--good); }
+.pill.warning { background: rgba(250, 178, 25, 0.14); color: var(--warning); }
+.pill.neutral { background: rgba(195, 194, 183, 0.1); color: var(--text-muted); }
+
+.badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(12, 163, 12, 0.16);
+  color: var(--good);
+}
+.badge.warning { background: rgba(250, 178, 25, 0.14); color: var(--warning); }
+
+.foot {
+  margin: 16px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+button {
+  font: inherit;
+  font-size: 13px;
+  background: var(--surface-2);
+  color: var(--text-primary);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 13px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.45; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #07131f; font-weight: 600; }
+
+.segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.segmented button { border: none; border-radius: 0; background: transparent; color: var(--text-muted); padding: 7px 12px; }
+.segmented button.on { background: var(--surface-2); color: var(--text-primary); }
+
+
+.note {
+  background: var(--surface-2);
+  border-left: 2px solid var(--warning);
+  border-radius: 0 6px 6px 0;
+  padding: 10px 12px;
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+.note.bad { border-left-color: var(--critical); }
+
+.empty { color: var(--text-muted); padding: 32px 0; text-align: center; font-size: 13px; }
+
+
+/* --- Brödtext och knappar i textflöde --- */
+.body { font-size: 13px; line-height: 1.6; color: var(--text-secondary); margin: 0 0 12px; }
+.body.strong { color: var(--text-primary); font-weight: 600; }
+.body.muted { color: var(--text-muted); }
+
+button.wide { width: 100%; text-align: center; margin-top: 6px; }
+button.link {
+  background: none;
+  border: none;
+  padding: 0;
+  margin-left: 12px;
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+button.link:hover { text-decoration: underline; }
+
+.empty.intro { text-align: left; padding: 10px 0 4px; }
+.empty.intro .primary { margin-top: 4px; }
+
+/* --- Inlärningsguiden --- */
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.sheet {
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 22px;
+  width: 100%;
+  max-width: 460px;
+  max-height: 80vh;
+  overflow-y: auto;
+}
+.sheet table { margin: 4px 0 14px; }
+
+.field { margin-bottom: 12px; }
+.field label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 5px; }
+select {
+  font: inherit;
+  font-size: 13px;
+  width: 100%;
+  background: var(--surface-2);
+  color: var(--text-primary);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+
+/* Portväljaren i den portvisa inlärningen */
+.ports { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin: 4px 0 10px; }
+.ports button { text-align: center; padding: 10px 0; font-variant-numeric: tabular-nums; }
+.ports button.done { border-color: var(--good); color: var(--good); }
+
+.empty.intro button { margin-top: 4px; }
+.empty.intro .body.muted { margin-top: 8px; }
+
+.sheet.wide-sheet { max-width: 560px; }
+.sheet select.port { width: 62px; padding: 5px 8px; text-align: center; }
+tr.picked td.name { color: var(--good); }
+
+/* Portvyn: tomma portar ska läsas som tomma, inte som fel */
+td.port { color: var(--text-muted); width: 44px; padding-left: 8px; }
+th:first-child { padding-left: 8px; }
+tr.vacant td { color: var(--text-muted); }
+tr.vacant td.name { color: var(--text-muted); }
+
+/* --- GS108:ans framsida --- */
+.panel { margin: 0 0 20px; }
+.panel svg { width: 100%; height: auto; display: block; border-radius: 7px; }
+.panel figcaption {
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+/* Lamporna. Släckt är inte svart utan mörkgrön — en omärkt lampa ser
+   annars ut som ett hål i panelen. */
+.panel .led { fill: #16321a; stroke: #080f0a; stroke-width: 0.5; }
+.panel .port.on .led { fill: #8cff1f; }
+.panel .port { cursor: default; }
+
+/* Träffytan är osynlig tills porten pekas ut, då blir den markeringen */
+.panel .hit { fill: transparent; }
+.panel .port.hl .hit {
+  fill: rgba(140, 255, 31, 0.13);
+  stroke: rgba(140, 255, 31, 0.55);
+  stroke-width: 1;
+}
+
+/* Markerad rad i tabellen — samma gröna ton som lamporna */
+tr.hl td { background: rgba(140, 255, 31, 0.09); }
+tr.hl td.port { color: var(--text-primary); }
+tr.hl td:first-child { box-shadow: inset 2px 0 0 #8cff1f; }
+
+/* Namnbyte på plats i tabellen */
+.rename-trigger {
+  background: none;
+  border: none;
+  border-bottom: 1px dashed transparent;
+  border-radius: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: text;
+}
+.rename-trigger:hover { border-bottom-color: var(--text-muted); }
+tr.vacant .rename-trigger { color: var(--text-muted); }
+
+input.rename {
+  font: inherit;
+  width: 100%;
+  max-width: 220px;
+  background: var(--surface-2);
+  color: var(--text-primary);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 3px 7px;
+}
+
+/* Uplinken är en port i bruk, men ingen av användarens enheter */
+.tag {
+  margin-left: 8px;
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(154, 164, 220, 0.16);
+  color: #9fb0e8;
+}
+
+td.mac { color: var(--text-muted); font-size: 12px; }
+.mac-note { margin-top: 12px; }
+
+code {
+  font-family: "SF Mono", ui-monospace, monospace;
+  font-size: 11px;
+  background: var(--surface-2);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+td.quiet { color: var(--text-muted); }

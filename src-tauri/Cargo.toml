@@ -1,0 +1,15 @@
+[package]
+name = "gs108-logger"
+version.workspace = true
+edition.workspace = true
+description = "Loggar vilka enheter som är kopplade till en Netgear GS108"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+gs108-core = { path = "../crates/core" }
+anyhow.workspace = true
+tauri = { version = "2", features = [] }
+serde.workspace = true
+serde_json.workspace = true
