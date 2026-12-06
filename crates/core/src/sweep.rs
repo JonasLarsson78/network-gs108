@@ -151,8 +151,14 @@ pub fn run_targets(
 
     let primed = crate::bound::prime_arp(iface.index, targets)?;
 
-    let pinger = crate::icmp::Pinger::on_interface(iface.index)?;
-    let replies = pinger.sweep(targets, opts.icmp_wait)?;
+    // ICMP utan root hänger på `net.ipv4.ping_group_range` på Linux, och den
+    // varierar mellan distributioner. Den är ett av tre livstecken, inte det
+    // enda — ARP-närvaro och TCP räcker långt. Att fälla hela svepet för att
+    // ett av dem saknas vore att kasta bort det appen faktiskt kan göra.
+    let replies = match crate::icmp::Pinger::on_interface(iface.index) {
+        Ok(pinger) => pinger.sweep(targets, opts.icmp_wait)?,
+        Err(_) => HashMap::new(),
+    };
 
     // Den levande granntabellen.
     let arp = crate::arp::macs_on(&iface.name).unwrap_or_default();

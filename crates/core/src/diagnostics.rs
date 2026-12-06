@@ -94,8 +94,8 @@ pub fn run() -> Result<Diagnosis> {
     }
     if !icmp_available {
         notes.push(format!(
-            "ICMP-socket kunde inte öppnas. Utan den finns ingen billig \
-             liveness-mätning. {}",
+            "ICMP-socket kunde inte öppnas, så svartider saknas. Enheter hittas \
+             ändå via ARP och TCP. {}",
             crate::platform::permission_hint()
         ));
     }
